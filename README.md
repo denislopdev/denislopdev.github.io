@@ -32,3 +32,9 @@ Vite · React · TypeScript · Tailwind CSS · shadcn/ui
 ## Projects featured
 
 Local Friends, CASI Interactive House, Mixy, Radio.Mixy, Online Players, Image Cleaner, 2039 Tools, StayVisible, Live Trends, 45 Seconds Chat, Maya Personal AI Blueprint.
+
+## Auto-updating projects
+
+The site loads public repositories from GitHub at runtime (`api.github.com/users/denislopdev/repos`).
+Featured cards stay curated in `src/data/projects.ts`. New public, non-fork repos appear automatically.
+The portfolio repo itself (`denislopdev.github.io`) is excluded.

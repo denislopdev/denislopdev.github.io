@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { projects, type Project } from "@/data/projects"
+import { projects as curatedProjects, type Project } from "@/data/projects"
+import { fetchGithubProjects, mergeProjects } from "@/lib/github-repos"
 import { ExternalLink } from "lucide-react"
 
 function ProjectTile({ project, large = false }: { project: Project; large?: boolean }) {
@@ -61,8 +63,36 @@ function ProjectTile({ project, large = false }: { project: Project; large?: boo
 }
 
 export function ProjectGrid() {
-  const featured = projects.filter((p) => p.featured)
-  const rest = projects.filter((p) => !p.featured)
+  const [items, setItems] = useState<Project[]>(curatedProjects)
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle")
+  const [extraCount, setExtraCount] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    setStatus("loading")
+
+    fetchGithubProjects()
+      .then((fromGithub) => {
+        if (cancelled) return
+        const merged = mergeProjects(curatedProjects, fromGithub)
+        setItems(merged)
+        setExtraCount(Math.max(0, merged.length - curatedProjects.length))
+        setStatus("ready")
+      })
+      .catch(() => {
+        if (cancelled) return
+        setItems(curatedProjects)
+        setExtraCount(0)
+        setStatus("error")
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const featured = items.filter((p) => p.featured)
+  const rest = items.filter((p) => !p.featured)
 
   return (
     <section id="projects" className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
@@ -74,7 +104,15 @@ export function ProjectGrid() {
           Open something. Press play.
         </h2>
         <p className="mt-4 text-base leading-relaxed text-[var(--lab-mist)]">
-          Each experiment is live — maps, music, 3D houses, privacy tools, and blueprints you can fork.
+          Featured experiments stay curated. New public GitHub repos from Denis Lop appear here automatically.
+        </p>
+        <p className="mt-2 text-sm text-[var(--lab-mist)]/80" aria-live="polite">
+          {status === "loading" && "Checking GitHub for new repositories…"}
+          {status === "ready" &&
+            (extraCount > 0
+              ? `Loaded ${extraCount} additional public ${extraCount === 1 ? "repository" : "repositories"} from GitHub.`
+              : "Synced with GitHub — no new public repositories beyond the featured set.")}
+          {status === "error" && "Showing curated projects — GitHub sync unavailable right now."}
         </p>
       </div>
 
