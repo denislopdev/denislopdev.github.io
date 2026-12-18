@@ -1,8 +1,7 @@
 import type { Project } from "@/data/projects"
 
 const GITHUB_USER = "denislopdev"
-const CACHE_KEY = "creative-lab-repos-v1"
-const CACHE_TTL_MS = 1000 * 60 * 30 // 30 minutes
+const CACHE_KEY = "creative-lab-repos-v2"
 
 const EXCLUDED_REPOS = new Set([
   "denislopdev.github.io",
@@ -29,13 +28,13 @@ type CachePayload = {
   projects: Project[]
 }
 
-function readCache(): Project[] | null {
+/** Soft cache for instant paint only — never skips a fresh GitHub fetch. */
+export function readCachedGithubProjects(): Project[] | null {
   try {
     const raw = sessionStorage.getItem(CACHE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as CachePayload
     if (!parsed?.savedAt || !Array.isArray(parsed.projects)) return null
-    if (Date.now() - parsed.savedAt > CACHE_TTL_MS) return null
     return parsed.projects
   } catch {
     return null
@@ -104,6 +103,7 @@ async function fetchAllPublicRepos(): Promise<GithubRepo[]> {
   while (page <= 5) {
     const url = `https://api.github.com/users/${GITHUB_USER}/repos?type=owner&sort=updated&per_page=100&page=${page}`
     const res = await fetch(url, {
+      cache: "no-store",
       headers: {
         Accept: "application/vnd.github+json",
       },
@@ -120,11 +120,8 @@ async function fetchAllPublicRepos(): Promise<GithubRepo[]> {
   return repos
 }
 
-/** Fetch public repos and map them to Creative Lab projects. */
+/** Always hits GitHub so brand-new public repos show up on the next visit. */
 export async function fetchGithubProjects(): Promise<Project[]> {
-  const cached = readCache()
-  if (cached) return cached
-
   const repos = await fetchAllPublicRepos()
   const projects = repos
     .filter((repo) => !repo.fork && !repo.archived && !EXCLUDED_REPOS.has(repo.name))
@@ -135,21 +132,24 @@ export async function fetchGithubProjects(): Promise<Project[]> {
   return projects
 }
 
-/**
- * Curated cards win on look & copy; GitHub fills in anything new
- * that is not already listed.
- */
-export function mergeProjects(curated: Project[], fromGithub: Project[]): Project[] {
+export function splitCuratedAndNew(
+  curated: Project[],
+  fromGithub: Project[],
+): { featured: Project[]; curatedRest: Project[]; fromGithubNew: Project[] } {
   const used = new Set(
     curated
       .map((project) => project.githubRepo?.toLowerCase())
       .filter((key): key is string => Boolean(key)),
   )
 
-  const extras = fromGithub.filter((project) => {
+  const fromGithubNew = fromGithub.filter((project) => {
     const key = project.githubRepo?.toLowerCase()
     return Boolean(key) && !used.has(key!)
   })
 
-  return [...curated, ...extras]
+  return {
+    featured: curated.filter((p) => p.featured),
+    curatedRest: curated.filter((p) => !p.featured),
+    fromGithubNew,
+  }
 }

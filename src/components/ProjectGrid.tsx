@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { projects as curatedProjects, type Project } from "@/data/projects"
-import { fetchGithubProjects, mergeProjects } from "@/lib/github-repos"
+import {
+  fetchGithubProjects,
+  readCachedGithubProjects,
+  splitCuratedAndNew,
+} from "@/lib/github-repos"
 import { ExternalLink } from "lucide-react"
 
 function ProjectTile({ project, large = false }: { project: Project; large?: boolean }) {
@@ -63,9 +67,8 @@ function ProjectTile({ project, large = false }: { project: Project; large?: boo
 }
 
 export function ProjectGrid() {
-  const [items, setItems] = useState<Project[]>(curatedProjects)
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle")
-  const [extraCount, setExtraCount] = useState(0)
+  const [githubProjects, setGithubProjects] = useState<Project[]>(() => readCachedGithubProjects() ?? [])
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
 
   useEffect(() => {
     let cancelled = false
@@ -74,15 +77,11 @@ export function ProjectGrid() {
     fetchGithubProjects()
       .then((fromGithub) => {
         if (cancelled) return
-        const merged = mergeProjects(curatedProjects, fromGithub)
-        setItems(merged)
-        setExtraCount(Math.max(0, merged.length - curatedProjects.length))
+        setGithubProjects(fromGithub)
         setStatus("ready")
       })
       .catch(() => {
         if (cancelled) return
-        setItems(curatedProjects)
-        setExtraCount(0)
         setStatus("error")
       })
 
@@ -91,8 +90,10 @@ export function ProjectGrid() {
     }
   }, [])
 
-  const featured = items.filter((p) => p.featured)
-  const rest = items.filter((p) => !p.featured)
+  const { featured, curatedRest, fromGithubNew } = useMemo(
+    () => splitCuratedAndNew(curatedProjects, githubProjects),
+    [githubProjects],
+  )
 
   return (
     <section id="projects" className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
@@ -104,26 +105,47 @@ export function ProjectGrid() {
           Open something. Press play.
         </h2>
         <p className="mt-4 text-base leading-relaxed text-[var(--lab-mist)]">
-          Featured experiments stay curated. New public GitHub repos from Denis Lop appear here automatically.
+          Featured experiments stay curated. Every new public GitHub repo from Denis Lop lands in the section below — no manual site update.
         </p>
         <p className="mt-2 text-sm text-[var(--lab-mist)]/80" aria-live="polite">
-          {status === "loading" && "Checking GitHub for new repositories…"}
+          {status === "loading" && "Refreshing project list from GitHub…"}
           {status === "ready" &&
-            (extraCount > 0
-              ? `Loaded ${extraCount} additional public ${extraCount === 1 ? "repository" : "repositories"} from GitHub.`
-              : "Synced with GitHub — no new public repositories beyond the featured set.")}
-          {status === "error" && "Showing curated projects — GitHub sync unavailable right now."}
+            (fromGithubNew.length > 0
+              ? `${fromGithubNew.length} newer public ${fromGithubNew.length === 1 ? "repository" : "repositories"} found on GitHub.`
+              : "Synced with GitHub — no newer public repositories beyond the curated set.")}
+          {status === "error" &&
+            "Could not reach GitHub right now — showing curated projects. Refresh in a minute."}
         </p>
       </div>
 
-      <div className="mt-12 grid gap-5 sm:grid-cols-2">
+      {fromGithubNew.length > 0 && (
+        <div className="mt-12">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="font-display text-xs font-semibold tracking-[0.28em] text-[var(--lab-teal)] uppercase">
+                New from GitHub
+              </p>
+              <h3 className="font-display mt-1 text-2xl font-semibold tracking-tight text-[var(--lab-paper)]">
+                Just published
+              </h3>
+            </div>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {fromGithubNew.map((project) => (
+              <ProjectTile key={project.id} project={project} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className={`${fromGithubNew.length > 0 ? "mt-16" : "mt-12"} grid gap-5 sm:grid-cols-2`}>
         {featured.map((project) => (
           <ProjectTile key={project.id} project={project} large />
         ))}
       </div>
 
       <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {rest.map((project) => (
+        {curatedRest.map((project) => (
           <ProjectTile key={project.id} project={project} />
         ))}
       </div>
