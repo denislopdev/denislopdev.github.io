@@ -2,11 +2,43 @@ import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { projects as curatedProjects, type Project } from "@/data/projects"
 import {
+  brandedCover,
   fetchGithubProjects,
   readCachedGithubProjects,
   splitCuratedAndNew,
 } from "@/lib/github-repos"
 import { ExternalLink } from "lucide-react"
+
+function ProjectCover({ project, large }: { project: Project; large: boolean }) {
+  const [src, setSrc] = useState(project.image)
+
+  useEffect(() => {
+    setSrc(project.image)
+  }, [project.image])
+
+  return (
+    <a
+      href={project.href}
+      target="_blank"
+      rel="noreferrer"
+      className={`relative block overflow-hidden ${large ? "min-h-56 sm:min-h-full" : "aspect-[16/10]"}`}
+      aria-label={`Open ${project.name}`}
+    >
+      <img
+        src={src}
+        alt=""
+        className="h-full w-full object-cover"
+        loading="lazy"
+        decoding="async"
+        onError={() => {
+          const fallback = brandedCover(project.name)
+          if (src !== fallback) setSrc(fallback)
+        }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-[rgb(11_16_22_/0.55)] via-transparent to-transparent" />
+    </a>
+  )
+}
 
 function ProjectTile({ project, large = false }: { project: Project; large?: boolean }) {
   return (
@@ -15,22 +47,7 @@ function ProjectTile({ project, large = false }: { project: Project; large?: boo
         large ? "sm:col-span-2 sm:grid sm:grid-cols-2" : ""
       }`}
     >
-      <a
-        href={project.href}
-        target="_blank"
-        rel="noreferrer"
-        className={`relative block overflow-hidden ${large ? "min-h-56 sm:min-h-full" : "aspect-[16/10]"}`}
-        aria-label={`Open ${project.name}`}
-      >
-        <img
-          src={project.image}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-          decoding="async"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[rgb(11_16_22_/0.55)] via-transparent to-transparent" />
-      </a>
+      <ProjectCover project={project} large={large} />
 
       <div className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-wrap gap-2">
